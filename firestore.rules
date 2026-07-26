@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuth() { return request.auth != null; }
+    function isAdmin() { return isAuth() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == 'admin'; }
+    function isEncargadoOrAdmin() {
+      return isAuth() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol in ['admin', 'encargado'];
+    }
+    function isOwner(uid) { return isAuth() && request.auth.uid == uid; }
+
+    match /usuarios/{uid} {
+      allow read: if isAuth();
+      allow create: if isAuth() && request.auth.uid == uid;
+      allow update: if isOwner(uid) || isAdmin();
+    }
+
+    match /canchas/{id} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    match /reservas/{id} {
+      allow read: if isAuth();
+      allow create: if isAuth();
+      allow update: if isAuth() && (
+        resource.data.usuarioId == request.auth.uid ||
+        isEncargadoOrAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /configuracion/{id} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    match /dias_bloqueados/{id} {
+      allow read: if isAuth();
+      allow write: if isEncargadoOrAdmin();
+    }
+
+    match /notificaciones_pendientes/{id} {
+      allow read, write: if isEncargadoOrAdmin();
+    }
+  }
+}
